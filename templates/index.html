@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dog Skin Disease Predictor</title>
+    <meta
+      name="description"
+      content="Upload a photo of your dog's skin and get a predicted diagnosis and care suggestions."
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/styles.css') }}"
+    />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container">
+        <h1 class="brand">Dog Skin Disease Predictor</h1>
+        <p class="tag">Fast — Simple — Helpful</p>
+      </div>
+    </header>
+
+    <main class="container main-grid">
+      <section class="card upload-card">
+        <h2>Upload image</h2>
+        <p class="muted">
+          Take a clear photo of the affected area. Use good lighting and avoid
+          too much blur.
+        </p>
+
+        <div id="drop-area" class="drop-area">
+          <input id="file-input" type="file" accept="image/*" hidden />
+          <button id="choose-btn" class="btn">Choose image</button>
+          <p>or drag & drop image here</p>
+          <div id="preview" class="preview" aria-live="polite"></div>
+        </div>
+
+        <label for="age">Dog's approximate age (years)</label>
+        <input id="age" type="number" min="0" step="0.1" placeholder="e.g. 3" />
+
+        <label for="breed">Breed (optional)</label>
+        <input id="breed" type="text" placeholder="e.g. Labrador" />
+
+        <label for="symptoms">Short description of symptoms (optional)</label>
+        <textarea
+          id="symptoms"
+          rows="3"
+          placeholder="itching, redness, bumps..."
+        ></textarea>
+
+        <div class="actions">
+          <button id="predict-btn" class="btn primary" disabled>Predict</button>
+          <button id="clear-btn" class="btn ghost">Clear</button>
+        </div>
+
+        <p class="legal">
+          <strong>Note:</strong> This tool provides a prediction for
+          informational purposes only. Always consult a veterinarian for
+          diagnosis and treatment.
+        </p>
+      </section>
+
+      <aside class="card result-card">
+        <h2>Prediction</h2>
+        <div id="result" class="result empty">
+          <p>No prediction yet — upload an image to begin.</p>
+        </div>
+
+        <div id="tips" class="tips">
+          <h3>Care tips</h3>
+          <ul>
+            <li>Keep the area clean and dry.</li>
+            <li>
+              Prevent your dog from scratching — use an Elizabethan collar if
+              necessary.
+            </li>
+            <li>
+              Visit a veterinarian for persistent, worsening, or widespread
+              issues.
+            </li>
+          </ul>
+        </div>
+
+        <div class="example-diseases">
+          <h3>Possible conditions (examples)</h3>
+          <ul>
+            <li>Allergic dermatitis</li>
+            <li>Fungal infection (ringworm)</li>
+            <li>Bacterial pyoderma</li>
+            <li>Parasites (mange)</li>
+            <li>Hot spots (acute moist dermatitis)</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <small
+          >© <span id="year"></span> Dog Skin Disease Predictor • Built with
+          care</small
+        >
+      </div>
+    </footer>
+
+    <script>
+      // Basic interactive JS for preview + client-side upload to /predict
+      const fileInput = document.getElementById("file-input");
+      const chooseBtn = document.getElementById("choose-btn");
+      const dropArea = document.getElementById("drop-area");
+      const preview = document.getElementById("preview");
+      const predictBtn = document.getElementById("predict-btn");
+      const clearBtn = document.getElementById("clear-btn");
+      const resultEl = document.getElementById("result");
+      const yearEl = document.getElementById("year");
+
+      yearEl.textContent = new Date().getFullYear();
+
+      let currentFile = null;
+
+      chooseBtn.addEventListener("click", () => fileInput.click());
+      chooseBtn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") fileInput.click();
+      });
+
+      fileInput.addEventListener("change", (e) => handleFiles(e.target.files));
+
+      ["dragenter", "dragover", "dragleave", "drop"].forEach((evt) => {
+        dropArea.addEventListener(evt, (e) => e.preventDefault());
+      });
+
+      dropArea.addEventListener("dragover", () =>
+        dropArea.classList.add("drag-over"),
+      );
+      dropArea.addEventListener("dragleave", () =>
+        dropArea.classList.remove("drag-over"),
+      );
+
+      dropArea.addEventListener("drop", (e) => {
+        dropArea.classList.remove("drag-over");
+        if (e.dataTransfer.files && e.dataTransfer.files.length) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      function handleFiles(files) {
+        const file = files[0];
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+          alert("Please upload an image file.");
+          return;
+        }
+        currentFile = file;
+        predictBtn.disabled = false;
+        showPreview(file);
+      }
+
+      function showPreview(file) {
+        preview.innerHTML = "";
+        const img = document.createElement("img");
+        img.className = "thumb";
+        img.alt = "Selected image preview";
+        const reader = new FileReader();
+        reader.onload = (e) => (img.src = e.target.result);
+        reader.readAsDataURL(file);
+        preview.appendChild(img);
+      }
+
+      clearBtn.addEventListener("click", () => {
+        fileInput.value = "";
+        preview.innerHTML = "";
+        currentFile = null;
+        predictBtn.disabled = true;
+        resultEl.className = "result empty";
+        resultEl.innerHTML =
+          "<p>No prediction yet — upload an image to begin.</p>";
+      });
+
+      predictBtn.addEventListener("click", async () => {
+        if (!currentFile) return;
+        predictBtn.disabled = true;
+        predictBtn.textContent = "Predicting...";
+
+        // Build form data
+        const form = new FormData();
+        form.append("image", currentFile);
+        form.append("age", document.getElementById("age").value);
+        form.append("breed", document.getElementById("breed").value);
+        form.append("symptoms", document.getElementById("symptoms").value);
+
+        try {
+          // NOTE: Replace '/predict' with your backend endpoint.
+          const resp = await fetch("/predict", { method: "POST", body: form });
+          if (!resp.ok) throw new Error("Server error: " + resp.status);
+          const data = await resp.json();
+
+          // Expected JSON format from backend: { label: 'Ringworm', confidence: 0.92, advice: '...'}
+          showResult(data);
+        } catch (err) {
+          console.error(err);
+          showResult({
+            error: true,
+            message:
+              "Prediction failed. Make sure backend is running and /predict endpoint exists.",
+          });
+        } finally {
+          predictBtn.disabled = false;
+          predictBtn.textContent = "Predict";
+        }
+      });
+
+      function showResult(data) {
+        resultEl.classList.remove("empty");
+        if (data.error) {
+          resultEl.innerHTML = `<div class="result-error">${escapeHtml(
+            data.message || "Unknown error",
+          )}</div>`;
+          return;
+        }
+        const label = escapeHtml(data.label || "Unknown");
+        const conf =
+          typeof data.confidence === "number"
+            ? (data.confidence * 100).toFixed(1) + "%"
+            : "—";
+        const advice = escapeHtml(
+          data.advice ||
+            "Consult a veterinarian for definitive diagnosis and treatment.",
+        );
+
+        resultEl.innerHTML = `
+        <div class="result-content">
+          <h3>${label}</h3>
+          <p class="confidence">Accuracy: <strong>${conf}</strong></p>
+          <div class="advice"><h4>Suggested next steps</h4><p>${advice}</p></div>
+        </div>
+      `;
+      }
+
+      function escapeHtml(str) {
+        if (!str) return "";
+        return str.replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      }
+    </script>
+  </body>
+</html>
